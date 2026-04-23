@@ -1,0 +1,70 @@
+version: "1.0"
+description: Lake Formation permissions, LF-tags, and data-cell filters
+# Applied in prod via `aws lakeformation` CLI; mirrored locally via scripts/apply-lakeformation.sh
+
+lf_tags:
+  - key: Classification
+    values: [Public, Internal, Confidential, PII]
+  - key: Domain
+    values: [sales, finance, ops]
+  - key: Env
+    values: [dev, staging, prod]
+
+resource_tagging:
+  - database: silver
+    table: orders
+    tags:
+      Classification: Internal
+      Domain: sales
+      Env: dev
+  - database: gold
+    table: orders_daily
+    tags:
+      Classification: Internal
+      Domain: sales
+      Env: dev
+  - database: gold
+    table: customers_scd2
+    tags:
+      Classification: PII
+      Domain: sales
+      Env: dev
+
+permissions:
+  - principal: arn:aws:iam::000000000000:role/analyst_ro
+    tag_expression:
+      - key: Classification
+        values: [Public, Internal]
+      - key: Domain
+        values: [sales]
+    permissions: [SELECT, DESCRIBE]
+    tables_with_columns: true
+
+  - principal: arn:aws:iam::000000000000:role/pii_analyst_ro
+    tag_expression:
+      - key: Classification
+        values: [PII]
+      - key: Domain
+        values: [sales]
+    permissions: [SELECT]
+    with_grant_option: false
+
+  - principal: arn:aws:iam::000000000000:role/lakehouse-glue-exec
+    tag_expression:
+      - key: Env
+        values: [dev, staging, prod]
+    permissions: [ALL]
+    with_grant_option: true
+
+data_cell_filters:
+  - name: mask_pii_on_customers
+    database: gold
+    table: customers_scd2
+    excluded_columns: [email_hash, dob]
+    row_filter: "country IN ('IN','US')"
+
+  - name: analyst_in_us_only
+    database: gold
+    table: orders_daily
+    excluded_columns: []
+    row_filter: "country IN ('IN','US')"

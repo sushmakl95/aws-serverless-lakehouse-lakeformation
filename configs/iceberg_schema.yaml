@@ -1,0 +1,33 @@
+tables:
+  silver.orders:
+    columns:
+      order_id:     { type: string, required: true }
+      customer_id:  { type: string, required: true }
+      country:      { type: string, required: true }
+      currency:     { type: string, required: true }
+      placed_at:    { type: timestamp, required: true }
+      email_hash:   { type: string, required: false }
+      phone_last4:  { type: string, required: false }
+      lines:        { type: list<struct<sku:string,qty:int,unit_price:decimal(18,2)>> }
+      ds:           { type: date, required: true }
+    partition_spec: [days(placed_at)]
+    properties:
+      write.format.default: parquet
+      write.parquet.compression-codec: zstd
+      write.object-storage.enabled: "true"
+      write.distribution-mode: hash
+      format-version: "2"
+
+  gold.orders_daily:
+    columns:
+      ds:               { type: date,      required: true }
+      country:          { type: string,    required: true }
+      currency:         { type: string,    required: true }
+      orders:           { type: long,      required: true }
+      gmv:              { type: decimal(18,2), required: true }
+      unique_customers: { type: long,      required: true }
+      computed_at:      { type: timestamp, required: true }
+    partition_spec: [ds, country]
+    properties:
+      write.format.default: parquet
+      format-version: "2"

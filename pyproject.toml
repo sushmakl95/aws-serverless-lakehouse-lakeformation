@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aws-serverless-lakehouse"
+version = "0.1.0"
+description = "Event-driven serverless lakehouse on AWS with Lake Formation governance"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "sushmakl95" }]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["src*"]
+namespaces = true
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+extend-exclude = ["infra/terraform-cdk/cdktf.out", "build", "dist"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "N", "SIM", "C4"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B", "N"]
+"src/glue_jobs/**" = ["N802", "N812"]
+"src/lambdas/common/logger.py" = ["N806"]
+
+[tool.black]
+line-length = 100
+target-version = ["py311"]
+
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests/unit"]
+addopts = "-ra -q --strict-markers"
+markers = [
+  "integration: requires LocalStack running (excluded from default CI)",
+]
+filterwarnings = [
+  "ignore::DeprecationWarning",
+  "ignore::PendingDeprecationWarning",
+]

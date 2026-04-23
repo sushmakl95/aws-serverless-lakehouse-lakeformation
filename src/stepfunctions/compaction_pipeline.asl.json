@@ -1,0 +1,33 @@
+{
+  "Comment": "Standalone weekly Iceberg maintenance state machine",
+  "StartAt": "Compaction",
+  "States": {
+    "Compaction": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "compaction",
+        "Arguments": {
+          "--tables.$": "$.tables"
+        }
+      },
+      "Retry": [
+        {
+          "ErrorEquals": ["Glue.ConcurrentRunsExceededException"],
+          "IntervalSeconds": 60,
+          "MaxAttempts": 3,
+          "BackoffRate": 2
+        }
+      ],
+      "Next": "Summarize"
+    },
+    "Summarize": {
+      "Type": "Pass",
+      "Parameters": {
+        "compacted.$": "$.tables",
+        "completed_at.$": "$$.State.EnteredTime"
+      },
+      "End": true
+    }
+  }
+}

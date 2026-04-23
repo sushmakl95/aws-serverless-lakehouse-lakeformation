@@ -1,0 +1,12 @@
+{
+  "order_id": "o-sample-1",
+  "customer_id": "c-sample-1",
+  "country": "US",
+  "currency": "USD",
+  "placed_at": "2026-04-23T10:00:00Z",
+  "lines": [
+    {"sku": "SKU-001", "qty": 2, "unit_price": "19.99"},
+    {"sku": "SKU-002", "qty": 1, "unit_price": "49.99"}
+  ],
+  "source": "web"
+}

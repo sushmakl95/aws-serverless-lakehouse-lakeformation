@@ -1,0 +1,51 @@
+{
+  "Comment": "Backfill over an array of dates using nested SYNC2 executions of ingestion_pipeline",
+  "StartAt": "MapOverDates",
+  "States": {
+    "MapOverDates": {
+      "Type": "Map",
+      "ItemsPath": "$.dates",
+      "MaxConcurrency": 5,
+      "ItemProcessor": {
+        "StartAt": "InvokeIngestion",
+        "States": {
+          "InvokeIngestion": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::states:startExecution.sync:2",
+            "Parameters": {
+              "StateMachineArn.$": "$$.Execution.Input.ingestion_state_machine_arn",
+              "Input": {
+                "batch_ref.$": "States.Format('backfill-{}', $)",
+                "bronze_prefix.$": "States.Format('s3://lakehouse-bronze/orders/ds={}/', $)",
+                "record_count": 50000,
+                "partitions.$": "States.Array($)",
+                "notification_topic.$": "$$.Execution.Input.notification_topic"
+              }
+            },
+            "Retry": [
+              {
+                "ErrorEquals": ["StepFunctions.ExecutionLimitExceeded"],
+                "IntervalSeconds": 60,
+                "MaxAttempts": 3,
+                "BackoffRate": 2
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "Next": "RunCompaction"
+    },
+    "RunCompaction": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "compaction",
+        "Arguments": {
+          "--tables": "glue_catalog.silver.orders,glue_catalog.gold.orders_daily"
+        }
+      },
+      "End": true
+    }
+  }
+}

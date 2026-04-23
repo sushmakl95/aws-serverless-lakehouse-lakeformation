@@ -1,0 +1,40 @@
+image: python:3.11-slim
+
+stages:
+  - lint
+  - test
+  - validate
+
+variables:
+  PIP_CACHE_DIR: "$CI_PROJECT_DIR/.pip-cache"
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ACCESS_KEY_ID: testing
+  AWS_SECRET_ACCESS_KEY: testing
+
+cache:
+  paths:
+    - .pip-cache/
+
+.setup:
+  before_script:
+    - pip install --upgrade pip
+    - pip install -r requirements-dev.txt
+
+lint:
+  stage: lint
+  extends: .setup
+  script:
+    - ruff check .
+    - black --check .
+
+test:
+  stage: test
+  extends: .setup
+  needs: [lint]
+  script:
+    - pytest tests/unit -v --cov=src
+
+validate-asl:
+  stage: validate
+  script:
+    - python -c "import json, glob; [json.load(open(f)) for f in glob.glob('src/stepfunctions/*.asl.json')]"

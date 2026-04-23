@@ -1,0 +1,20 @@
+{
+  "dashboard_title": "Sales 360",
+  "position_json": {},
+  "metadata": {
+    "refresh_frequency": 300,
+    "color_scheme": "supersetColors"
+  },
+  "slug": "sales-360",
+  "charts": [
+    {"slice_name": "GMV by country (last 30d)", "viz_type": "big_number_total", "dataset": "orders_daily"},
+    {"slice_name": "Daily orders trend", "viz_type": "line", "dataset": "orders_daily"},
+    {"slice_name": "Currency mix", "viz_type": "pie", "dataset": "orders_daily"},
+    {"slice_name": "Country heatmap", "viz_type": "world_map", "dataset": "orders_daily"}
+  ],
+  "bi_export": {
+    "tableau_tds_path": "src/superset/dashboards/sales_360.tds.xml",
+    "powerbi_pbix_notes": "Import datasets/orders.yaml via PBI OData connector; metrics map 1:1 to Superset measures.",
+    "qliksense_notes": "Load script: LOAD ds, country, orders, gmv FROM [gold.orders_daily] (iceberg-trino);"
+  }
+}

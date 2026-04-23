@@ -1,0 +1,23 @@
+datasets:
+  - name: orders_daily
+    schema: gold
+    sql: |
+      SELECT ds, country, currency, orders, gmv, unique_customers, computed_at
+      FROM gold.orders_daily
+    metrics:
+      - metric_name: total_gmv
+        verbose_name: "Total GMV"
+        expression: "SUM(gmv)"
+      - metric_name: total_orders
+        verbose_name: "Total Orders"
+        expression: "SUM(orders)"
+      - metric_name: unique_customers
+        verbose_name: "Unique Customers"
+        expression: "SUM(unique_customers)"
+    columns:
+      - column_name: ds
+        type: DATE
+      - column_name: country
+        type: STRING
+      - column_name: currency
+        type: STRING

@@ -1,0 +1,59 @@
+services:
+  localstack:
+    image: localstack/localstack:3.5
+    container_name: ls-lakehouse
+    ports:
+      - "4566:4566"
+      - "4510-4559:4510-4559"
+    environment:
+      SERVICES: s3,lambda,iam,sts,sqs,sns,dynamodb,stepfunctions,glue,athena,kinesis,firehose,secretsmanager,events,scheduler,apigateway,logs,cloudwatch,lakeformation
+      DEBUG: "0"
+      PERSISTENCE: "0"
+      LAMBDA_EXECUTOR: local
+      DOCKER_HOST: unix:///var/run/docker.sock
+    volumes:
+      - "./infra/localstack/init-hooks:/etc/localstack/init/ready.d"
+      - "/var/run/docker.sock:/var/run/docker.sock"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:4566/_localstack/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  postgres:
+    image: postgres:15-alpine
+    container_name: pg-lakehouse
+    environment:
+      POSTGRES_USER: lakehouse_rw
+      POSTGRES_PASSWORD: change-me-local-only
+      POSTGRES_DB: lakehouse
+    ports:
+      - "5432:5432"
+    volumes:
+      - ./configs/redshift/init.sql:/docker-entrypoint-initdb.d/init.sql
+
+  nessie:
+    image: projectnessie/nessie:0.82.0
+    container_name: nessie
+    ports:
+      - "19120:19120"
+    environment:
+      QUARKUS_HTTP_PORT: 19120
+
+  superset:
+    image: apache/superset:3.1.1
+    container_name: superset
+    ports:
+      - "8088:8088"
+    environment:
+      SUPERSET_SECRET_KEY: dev-only-change-in-prod-0123456789abcdef
+      ADMIN_PASSWORD: admin
+    command: >
+      bash -c "
+      pip install psycopg2-binary pyhive &&
+      superset db upgrade &&
+      superset fab create-admin --username admin --firstname A --lastname B --email a@b.io --password admin || true &&
+      superset init &&
+      /usr/bin/run-server.sh"
+    depends_on:
+      - postgres

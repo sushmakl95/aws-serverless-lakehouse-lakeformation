@@ -1,0 +1,143 @@
+{
+  "Comment": "End-to-end bronze -> silver -> gold ingestion with parallel branches and error handling",
+  "StartAt": "ValidateInput",
+  "States": {
+    "ValidateInput": {
+      "Type": "Pass",
+      "Parameters": {
+        "batch_ref.$": "$.batch_ref",
+        "bronze_prefix.$": "$.bronze_prefix",
+        "record_count.$": "$.record_count"
+      },
+      "Next": "PartitionByVolume"
+    },
+    "PartitionByVolume": {
+      "Type": "Choice",
+      "Choices": [
+        {
+          "Variable": "$.record_count",
+          "NumericGreaterThanEquals": 10000,
+          "Next": "LargeBatchPath"
+        }
+      ],
+      "Default": "SmallBatchPath"
+    },
+    "SmallBatchPath": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "bronze_to_silver",
+        "Arguments": {
+          "--bronze_path.$": "$.bronze_prefix",
+          "--silver_table": "glue_catalog.silver.orders"
+        }
+      },
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "CatchAndAlert"
+        }
+      ],
+      "Next": "SilverToGold"
+    },
+    "LargeBatchPath": {
+      "Type": "Map",
+      "ItemsPath": "$.partitions",
+      "MaxConcurrency": 5,
+      "ItemProcessor": {
+        "StartAt": "BronzeToSilverChunk",
+        "States": {
+          "BronzeToSilverChunk": {
+            "Type": "Task",
+            "Resource": "arn:aws:states:::glue:startJobRun.sync",
+            "Parameters": {
+              "JobName": "bronze_to_silver",
+              "Arguments": {
+                "--bronze_path.$": "$.partition_path",
+                "--silver_table": "glue_catalog.silver.orders"
+              }
+            },
+            "Retry": [
+              {
+                "ErrorEquals": ["Glue.ConcurrentRunsExceededException"],
+                "IntervalSeconds": 30,
+                "MaxAttempts": 5,
+                "BackoffRate": 2
+              }
+            ],
+            "End": true
+          }
+        }
+      },
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "CatchAndAlert"
+        }
+      ],
+      "Next": "SilverToGold"
+    },
+    "SilverToGold": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::glue:startJobRun.sync",
+      "Parameters": {
+        "JobName": "silver_to_gold",
+        "Arguments": {
+          "--silver_table": "glue_catalog.silver.orders",
+          "--gold_table": "glue_catalog.gold.orders_daily"
+        }
+      },
+      "Catch": [
+        {
+          "ErrorEquals": ["States.ALL"],
+          "ResultPath": "$.error",
+          "Next": "CatchAndAlert"
+        }
+      ],
+      "Next": "RefreshAthenaMV"
+    },
+    "RefreshAthenaMV": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::athena:startQueryExecution.sync",
+      "Parameters": {
+        "QueryString": "INSERT INTO mv_sales_360 SELECT * FROM gold.orders_daily WHERE ds = current_date",
+        "WorkGroup": "lakehouse",
+        "ResultConfiguration": {
+          "OutputLocation": "s3://lakehouse-athena-results/"
+        }
+      },
+      "Next": "CopyToRedshift"
+    },
+    "CopyToRedshift": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::lambda:invoke",
+      "Parameters": {
+        "FunctionName": "copy_to_warehouse",
+        "Payload.$": "$"
+      },
+      "ResultPath": null,
+      "Next": "PublishSuccess"
+    },
+    "PublishSuccess": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn.$": "$$.Execution.Input.notification_topic",
+        "Message.$": "States.Format('Pipeline complete for {}', $.batch_ref)"
+      },
+      "End": true
+    },
+    "CatchAndAlert": {
+      "Type": "Task",
+      "Resource": "arn:aws:states:::sns:publish",
+      "Parameters": {
+        "TopicArn.$": "$$.Execution.Input.notification_topic",
+        "Message.$": "$.error",
+        "Subject": "Ingestion Pipeline Failure"
+      },
+      "End": true
+    }
+  }
+}
